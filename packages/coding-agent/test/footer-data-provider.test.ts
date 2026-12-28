@@ -265,7 +265,8 @@ describe("FooterDataProvider reftable branch detection", () => {
 			// refresh starts.
 			for (let change = 1; vi.mocked(execFile).mock.calls.length === 0; change++) {
 				expect(change, "no refresh after 10 changes of tables.list").toBeLessThanOrEqual(10);
-				writeFileSync(join(reftableDir, "tables.list"), `${change}\n`);
+				// Change the file size on every write so stat-based polling observes updates within one timestamp tick.
+				writeFileSync(join(reftableDir, "tables.list"), `${"0".repeat(change + 1)}\n`);
 				await waitFor(() => vi.mocked(execFile).mock.calls.length > 0, 2_000).catch(() => {});
 			}
 			await waitFor(() => provider.getGitBranch() === "foo", 10_000);

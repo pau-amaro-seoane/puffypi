@@ -10,7 +10,7 @@
 // (`command.ts`).
 
 import { createReadStream } from "node:fs";
-import { mkdir, mkdtemp, readdir, rename, rm, rmdir, stat } from "node:fs/promises";
+import { lstat, mkdir, mkdtemp, readdir, rename, rm, rmdir, stat } from "node:fs/promises";
 import { basename, dirname, join, resolve } from "node:path";
 import { pipeline } from "node:stream/promises";
 import { createGunzip } from "node:zlib";
@@ -339,9 +339,24 @@ async function unpack(
 		if (max !== undefined && (await archiveSize(file, max, what, context)) > max) {
 			throw new FetchRefused("unpacked_too_large", max, `${what}: unpacks to more than ${max} bytes`);
 		}
-		await runCommand("tar", ["-xzf", file, "--strip-components=1", "-C", dir], packed, `extracting ${name}`, context);
+		const extracted = join(packed, "extracted");
+		await mkdir(extracted);
+		// Avoid `--strip-components=1`: OpenBSD's pax-based tar(1) does not support it.
+		await runCommand("tar", ["-xzf", file, "-C", extracted], packed, `extracting ${name}`, context);
+		await stripTopDirectory(extracted, dir);
 	} finally {
 		await rm(packed, { recursive: true, force: true });
+	}
+}
+
+/** Moves the contents of every top-level directory in `from` into `to` (equivalent to `tar --strip-components=1`). */
+async function stripTopDirectory(from: string, to: string): Promise<void> {
+	for (const top of await readdir(from)) {
+		const topPath = join(from, top);
+		if (!(await lstat(topPath)).isDirectory()) continue;
+		for (const entry of await readdir(topPath)) {
+			await rename(join(topPath, entry), join(to, entry));
+		}
 	}
 }
 

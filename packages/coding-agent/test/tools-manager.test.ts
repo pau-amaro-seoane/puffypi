@@ -172,4 +172,26 @@ describe("ensureTool", () => {
 			},
 		]);
 	});
+
+	it.each([
+		["fd", "fd", "fd"],
+		["rg", "ripgrep", "ripgrep"],
+	] as const)("reports pkg_add install hint on OpenBSD for %s", async (tool, name, pkg) => {
+		delete process.env.PI_OFFLINE;
+		vi.mocked(platform).mockReturnValue("openbsd");
+		const fetchMock = vi.fn();
+		vi.stubGlobal("fetch", fetchMock);
+		const statuses: ToolStatus[] = [];
+
+		const result = await ensureTool(tool, (status) => statuses.push(status));
+
+		expect(result).toBeUndefined();
+		expect(fetchMock).not.toHaveBeenCalled();
+		expect(statuses).toEqual([
+			{
+				type: "warning",
+				message: `${name} not found. Install with: pkg_add ${pkg}`,
+			},
+		]);
+	});
 });

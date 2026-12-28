@@ -12,6 +12,16 @@ import { NodeExecutionEnv } from "../src/env/node.ts";
 const tempDirs: string[] = [];
 const chmodRestorePaths: string[] = [];
 
+function findUnixShell(): string {
+	if (existsSync("/bin/bash")) return "/bin/bash";
+	for (const dir of (process.env.PATH ?? "").split(delimiter)) {
+		if (!dir) continue;
+		const candidate = join(dir, "bash");
+		if (existsSync(candidate)) return candidate;
+	}
+	return "/bin/sh";
+}
+
 function createTempDir(): string {
 	const dir = join(tmpdir(), `pi-durable-env-${Date.now()}-${Math.random().toString(36).slice(2)}`);
 	mkdirSync(dir, { recursive: true });
@@ -730,10 +740,11 @@ describe("NodeExecutionEnv shell", () => {
 		if (process.platform === "win32") return;
 		const root = createTempDir();
 		const env = new NodeExecutionEnv({ cwd: root });
+		const unixShell = findUnixShell();
 		getOrThrow(
 			await env.writeFile(
 				shellPath,
-				'#!/bin/sh\nprintf \'args:%s\\n\' "$*" >&2\nexec /bin/bash "$@"\n',
+				`#!/bin/sh\nprintf 'args:%s\\n' "$*" >&2\nexec ${toBashSingleQuotedArg(unixShell)} "$@"\n`,
 				BACKGROUND_CONTEXT,
 			),
 		);
@@ -782,10 +793,11 @@ describe("NodeExecutionEnv shell", () => {
 			const platformDescriptor = Object.getOwnPropertyDescriptor(process, "platform");
 			if (process.platform !== "win32") {
 				shellPath = join(root, "bash.exe");
+				const unixShell = findUnixShell();
 				getOrThrow(
 					await new NodeExecutionEnv({ cwd: root }).writeFile(
 						shellPath,
-						'#!/bin/sh\nprintf \'args:%s\\n\' "$1" >&2\nexec /bin/bash "$@"\n',
+						`#!/bin/sh\nprintf 'args:%s\\n' "$1" >&2\nexec ${toBashSingleQuotedArg(unixShell)} "$@"\n`,
 						BACKGROUND_CONTEXT,
 					),
 				);
@@ -985,7 +997,7 @@ describe("NodeExecutionEnv shell", () => {
 		const root = createTempDir();
 		const pidFile = join(root, "shell.pid");
 		const controller = new AbortController();
-		const env = new NodeExecutionEnv({ cwd: root, shellPath: "/bin/bash" });
+		const env = new NodeExecutionEnv({ cwd: root, shellPath: findUnixShell() });
 		const platformDescriptor = Object.getOwnPropertyDescriptor(process, "platform");
 		const previousSystemRoot = process.env.SystemRoot;
 		process.env.SystemRoot = "/definitely/missing/windows";

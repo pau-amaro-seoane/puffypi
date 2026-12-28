@@ -2,6 +2,7 @@ import type * as ChildProcess from "node:child_process";
 import type * as Fs from "node:fs";
 import { existsSync } from "node:fs";
 import { tmpdir } from "node:os";
+import { delimiter, join } from "node:path";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { createLocalShellOperations } from "../src/core/tools/bash.ts";
 import { getShellConfig, SHELL_COMMAND_ENV_VAR, type ShellConfig } from "../src/utils/shell.ts";
@@ -74,7 +75,18 @@ describe("Windows bash command transport", () => {
 		expect(getShellConfig("/usr/bin/bash")).toEqual({ shell: "/usr/bin/bash", args: ["-c"] });
 	});
 
-	const hostBash = hostPlatform === "win32" ? `${process.env.ProgramFiles}\\Git\\bin\\bash.exe` : "/bin/bash";
+	function findUnixBash(): string | undefined {
+		if (existsSync("/bin/bash")) return "/bin/bash";
+		for (const dir of (process.env.PATH ?? "").split(delimiter)) {
+			if (!dir) continue;
+			const candidate = join(dir, "bash");
+			if (existsSync(candidate)) return candidate;
+		}
+		return undefined;
+	}
+
+	const hostBash =
+		hostPlatform === "win32" ? `${process.env.ProgramFiles}\\Git\\bin\\bash.exe` : (findUnixBash() ?? "/bin/bash");
 
 	async function runCommand(
 		command: string,

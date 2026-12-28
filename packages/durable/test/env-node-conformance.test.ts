@@ -87,6 +87,24 @@ describe("NodeExecutionEnv watch limits", () => {
 			await removeTempDir(cwd);
 		}
 	});
+
+	it("defaults to polling watches on OpenBSD", async () => {
+		const cwd = mkdtempSync(join(tmpdir(), "pi-durable-env-watch-"));
+		const platformDescriptor = Object.getOwnPropertyDescriptor(process, "platform");
+		Object.defineProperty(process, "platform", { configurable: true, value: "openbsd" });
+		try {
+			const env = new NodeExecutionEnv({ cwd });
+			const watcher = getOrThrow(await env.watch([{ path: ".", recursive: true }], () => {}, context));
+			try {
+				expect(watcher.mode).toBe("polling");
+			} finally {
+				await watcher.stop(context);
+			}
+		} finally {
+			if (platformDescriptor) Object.defineProperty(process, "platform", platformDescriptor);
+			await removeTempDir(cwd);
+		}
+	});
 });
 
 describe("NodeExecutionEnv readers", () => {

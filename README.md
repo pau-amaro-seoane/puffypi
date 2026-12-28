@@ -1,236 +1,312 @@
-<p align="center">
-  <a href="https://pi.dev">
-    <img alt="pi logo" src="https://pi.dev/logo-auto.svg" width="128">
-  </a>
-</p>
-<p align="center">
-  <a href="https://discord.com/invite/3cU7Bz4UPx"><img alt="Discord" src="https://img.shields.io/badge/discord-community-5865F2?style=flat-square&logo=discord&logoColor=white" /></a>
-  <a href="https://www.npmjs.com/package/@earendil-works/pi-coding-agent"><img alt="npm" src="https://img.shields.io/npm/v/@earendil-works/pi-coding-agent?style=flat-square" /></a>
-</p>
+# PuffyPi
 
-> New issues and PRs from new contributors are auto-closed by default. Maintainers review auto-closed issues daily. See [CONTRIBUTING.md](CONTRIBUTING.md).
+**PuffyPi** is a fork of [pi.dev](https://pi.dev) ([earendil-works/pi](https://github.com/earendil-works/pi)) adapted to build, run, and behave cleanly on **OpenBSD-current**.
 
-# Pi
+It keeps the full minimal, extensible coding agent CLI, terminal UI, unified multi-provider LLM API, and core TypeScript packages (`pi-coding-agent`, `pi-tui`, `pi-ai`, `pi-agent-core`, `pi-durable`, `chord`), fixes the Linux/GNU assumptions that break on OpenBSD, replaces the Pi header logo, 3D clickable easter egg, and installer animation with OpenBSD's blowfish mascot **Puffy**, and ships a pure POSIX `/bin/sh` installer (`install-openbsd.sh`) for OpenBSD-current.
 
-Pi is a minimal, extensible agent harness that you can make your own.
+---
 
-Adapt Pi to your workflows, not the other way around. Customize Pi with [extensions](packages/coding-agent/docs/extensions.md), [skills](packages/coding-agent/docs/skills.md), [prompt templates](packages/coding-agent/docs/prompt-templates.md), and [themes](packages/coding-agent/docs/themes.md). Bundle them as [Pi packages](packages/coding-agent/docs/packages.md) and share via npm or git.
+## Table of Contents
 
-Pi ships with powerful defaults but skips features like sub-agents and plan mode. Ask Pi to build what you want, or install a package that does it your way.
+1. [What Differs from Upstream pi.dev](#what-differs-from-upstream-pidev)
+2. [OpenBSD-current Prerequisites](#openbsd-current-prerequisites)
+3. [System Limits (`login.conf`)](#system-limits-loginconf)
+4. [Installation on OpenBSD-current](#installation-on-openbsd-current)
+5. [Manual Step-by-Step Build](#manual-step-by-step-build)
+6. [First Run, Login, and Usage](#first-run-login-and-usage)
+7. [Clipboard and Terminal Notes on OpenBSD](#clipboard-and-terminal-notes-on-openbsd)
+8. [Running Tests and Checks](#running-tests-and-checks)
+9. [Tracking Upstream pi.dev](#tracking-upstream-pidev)
+10. [Troubleshooting](#troubleshooting)
+11. [License](#license)
 
-Use Pi [interactively](packages/coding-agent/docs/usage.md), automate it in [print or JSON mode](packages/coding-agent/docs/cli.md), control it over [RPC](packages/coding-agent/docs/rpc.md), or build apps with the [Pi TypeScript SDK](packages/coding-agent/docs/sdk.md). See [OpenClaw](https://github.com/OpenClaw/OpenClaw) for a real-world integration.
+---
 
-## Getting started
+## What Differs from Upstream pi.dev
 
-Install the command-line interface:
+Upstream `pi.dev` targets macOS, Linux, and Windows: its official `install.sh` rejects OpenBSD, and several runtime helpers and tests assume Linux or GNU utilities. PuffyPi adds:
 
-```bash
-curl -fsSL https://pi.dev/install.sh | sh
+### Runtime Fixes for OpenBSD-current
+- **X11 / Wayland clipboard text and headless OSC 52** (`packages/coding-agent/src/utils/clipboard.ts`): enables `xclip`, `xsel`, `wl-copy`, `wl-paste`, display-less OSC 52 fallback, and actionable missing-tool errors on `openbsd`, `freebsd`, and `netbsd` (upstream gates these on `linux` only).
+- **Clipboard image paste** (`packages/coding-agent/src/utils/clipboard-image.ts`): enables `wl-paste` and `xclip` image reads on `openbsd`, `freebsd`, and `netbsd`.
+- **OpenBSD package hints for `rg` and `fd`** (`packages/coding-agent/src/utils/tools-manager.ts`): prints `Install with: pkg_add ripgrep` / `pkg_add fd` on OpenBSD instead of attempting unsupported prebuilt binary downloads.
+- **BSD-safe file watcher** (`packages/durable/src/env/node-watch.ts`): defaults `openbsd`, `freebsd`, and `netbsd` to polling watches (BSD `kqueue` directory watches do not emit events for in-place writes to existing files and consume one file descriptor per directory), and uses per-directory watches rather than unsupported `fs.watch(..., { recursive: true })` whenever `mode: "native"` is explicitly requested.
+- **OpenBSD `tar(1)` compatibility** (`packages/chord/src/node/plugins/install.ts`): removes GNU/bsdtar `--strip-components=1` (unsupported by OpenBSD's pax-based `/bin/tar`) by extracting into a temporary sibling directory and moving top-level directory contents into place.
+- **Build compatibility with `--without-amaro` Node.js** (`ts-loader.mjs`): automatically provides an `esbuild`-backed TypeScript loader during builds if the system `node` binary was compiled without built-in TypeScript stripping (`process.features.typescript === false`). The compiled CLI bundle (`packages/coding-agent/dist/bundle/cli.js`) is plain JavaScript and runs with bare `node`.
+
+### Puffy Branding and Installer
+- **Animated Puffy installer** (`install-openbsd.sh`): pure POSIX `/bin/sh` script compatible with OpenBSD base `/bin/sh` and `/bin/ksh`, featuring a Puffy puffing-up ANSI animation, dependency checks, `ulimit` guards, and dual launchers (`puffypi` plus a `pi` symlink).
+- **Puffy TUI header logo and 3D easter egg** (`packages/coding-agent/src/modes/interactive/components/pi-logo.ts`, `easter-egg-3d.ts`, `interactive-mode.ts`): renders a 6x2 half-block pixel Puffy in the startup header (with a `PuffyPi` text fallback on terminals that misalign half blocks) and lifts Puffy off the header into a spinning 3D braille puzzle when clicked.
+
+### Test Portability Fixes
+- **No GNU `tar -O`** (`scripts/preview-packages.test.mjs`): extracts `package/package.json` to a temporary directory instead of calling `tar -xOzf` (`-O` selects V7 format in OpenBSD `tar`).
+- **Dynamic Unix shell discovery** (`packages/coding-agent/test/resolve-config-value.test.ts`, `packages/coding-agent/test/windows-shell-config.test.ts`, `packages/durable/test/env-node.test.ts`): searches `PATH` for `bash` and falls back to `/bin/sh` instead of hardcoding `/bin/bash`.
+- **Same-tick reftable polling writes** (`packages/coding-agent/test/footer-data-provider.test.ts`): changes `tables.list` byte size on each write so stat-based polling detects rapid updates within one filesystem timestamp tick.
+- **OpenBSD unit tests**: added targeted OpenBSD test cases in `clipboard.test.ts`, `clipboard-image.test.ts`, `tools-manager.test.ts`, and `env-node-conformance.test.ts`.
+
+---
+
+## OpenBSD-current Prerequisites
+
+PuffyPi requires **Node.js 22.19.0 or newer**, which is available in OpenBSD-current snapshots via `pkg_add`.
+
+Install the required and recommended packages:
+
+```sh
+doas pkg_add node ripgrep fd git
 ```
 
-On Windows:
+Optional packages depending on your environment:
 
-```shell
-powershell -c "irm https://pi.dev/install.ps1 | iex"
+```sh
+# For X11 clipboard copy/paste and image pasting (inside xenodm / Xorg / cwm / i3 / etc.)
+doas pkg_add xclip
+
+# Or xsel as an alternative text clipboard helper
+doas pkg_add xsel
+
+# Optional: GNU bash (PuffyPi's bash tool automatically falls back to /bin/sh if bash is absent)
+doas pkg_add bash
 ```
 
-The installer pins all dependencies and updates Pi with `pi update`. Alternatively, install directly with npm, which does not pin transitive dependencies:
+Verify your Node.js version:
 
-```bash
-npm install -g --ignore-scripts @earendil-works/pi-coding-agent
+```sh
+node -v
+# Expected: v22.19.0 or newer (for example v22.x or v24.x on OpenBSD-current)
 ```
 
-Pi requires Node.js 22.19 or newer. The macOS, Linux, and Windows installers can install it if needed. Pi does not require dependency lifecycle scripts for a normal npm installation.
+Note on runtime dependencies: `@earendil-works/pi-coding-agent` has **zero** platform-specific native npm addons at runtime. Image resizing (`@silvia-odwyer/photon-node`) and sandboxing (`quickjs-wasi`) run via WebAssembly, and the build toolchain (`esbuild` and `typescript`) ships native OpenBSD x64 and arm64 binaries.
 
-Start Pi in the directory where you want it to work:
+---
 
-```bash
-cd /path/to/project
+## System Limits (`login.conf`)
+
+OpenBSD's default `staff` or `default` login class limits can be tight for Node.js, `npm ci`, and TypeScript builds (`openfiles` and `datasize`).
+
+Check your current limits:
+
+```sh
+ulimit -n   # open files
+ulimit -d   # data segment size (KiB)
+```
+
+Recommended minimums for smooth builds and interactive sessions:
+- `openfiles-cur`: at least `2048` (default is often `512`)
+- `datasize-cur`: at least `2048M` (for `npm ci` and TypeScript compilation)
+
+If your user is in the `staff` login class, inspect `/etc/login.conf` (or create a drop-in under `/etc/login.conf.d/`) and ensure adequate limits, then rebuild the database:
+
+```sh
+doas cap_mkdb /etc/login.conf
+```
+
+Log out and back in for the new limits to take effect. For a single shell session, you can also raise the soft open-file limit directly:
+
+```sh
+ulimit -n 2048
+```
+
+---
+
+## Installation on OpenBSD-current
+
+### 1. Clone the repository
+
+Using `gh` (recommended for private repos) or `git`:
+
+```sh
+gh repo clone pau-amaro-seoane/puffypi
+cd puffypi
+```
+
+Or with SSH / HTTPS directly:
+
+```sh
+git clone git@github.com:pau-amaro-seoane/puffypi.git
+cd puffypi
+```
+
+### 2. Run the OpenBSD installer
+
+```sh
+./install-openbsd.sh
+```
+
+What `install-openbsd.sh` does:
+1. Plays the Puffy splash animation (skip with `--no-anim`).
+2. Checks `node` (`>= 22.19.0`), `npm`, `rg`, `fd`, and X11 clipboard tools.
+3. Raises `ulimit -n` to `2048` if the current soft limit is below `1024`.
+4. Runs `npm ci --ignore-scripts` (no untrusted package lifecycle scripts are executed).
+5. Checks whether your OpenBSD `node` binary has native TypeScript stripping (`process.features.typescript`). If not, it automatically enables `./ts-loader.mjs` (powered by `@esbuild/openbsd-*`) for the build step.
+6. Builds all workspace packages and produces the self-contained CLI bundle in `packages/coding-agent/dist/bundle/cli.js`.
+7. Installs the executable launcher at `~/.local/bin/puffypi` and a convenience symlink `~/.local/bin/pi -> ~/.local/bin/puffypi`.
+
+### Installer Options
+
+```sh
+./install-openbsd.sh --prefix /usr/local     # Install to /usr/local/bin/puffypi (may need doas for install)
+./install-openbsd.sh --offline               # Build without refreshing remote model catalogs
+./install-openbsd.sh --build-only            # Build the bundle without creating launchers
+./install-openbsd.sh --no-anim               # Print static Puffy banner instead of animating
+./install-openbsd.sh --no-pi-alias           # Install only `puffypi`, without the `pi` symlink
+```
+
+### 3. Add `~/.local/bin` to your `PATH`
+
+OpenBSD's default login shell (`ksh`) reads `~/.profile`. Add `~/.local/bin` if it is not already present:
+
+```sh
+echo 'export PATH="$HOME/.local/bin:$PATH"' >> ~/.profile
+. ~/.profile
+```
+
+### 4. Verify
+
+```sh
+puffypi --version
+puffypi --help
+```
+
+---
+
+## Manual Step-by-Step Build
+
+If you prefer not to run the installer script, you can execute each step by hand:
+
+```sh
+cd puffypi
+ulimit -n 2048
+
+# 1. Install pinned dependencies without running lifecycle scripts
+npm ci --ignore-scripts
+
+# 2. Build all packages (use ts-loader.mjs if `node -p 'process.features.typescript'` prints false)
+NODE_OPTIONS="--import $PWD/ts-loader.mjs" npm run build
+
+# 3. Smoke-test the built CLI bundle (runs with bare node, no ts-loader needed)
+node packages/coding-agent/dist/bundle/cli.js --version
+
+# 4. Install launchers manually
+mkdir -p "$HOME/.local/bin"
+cat > "$HOME/.local/bin/puffypi" <<EOF
+#!/bin/sh
+exec node "$PWD/packages/coding-agent/dist/bundle/cli.js" "\$@"
+EOF
+chmod 755 "$HOME/.local/bin/puffypi"
+ln -sf "$HOME/.local/bin/puffypi" "$HOME/.local/bin/pi"
+```
+
+---
+
+## First Run, Login, and Usage
+
+Start PuffyPi inside any project directory:
+
+```sh
+cd /path/to/your/project
+puffypi
+```
+
+Or use the `pi` alias:
+
+```sh
 pi
 ```
 
-For a built-in AI provider, run `/login` inside Pi to connect a subscription or API key. Then give Pi a task.
+Inside the interactive TUI:
+- Run `/login` to authenticate with a supported provider subscription or configure an API key.
+- Alternatively, export standard provider environment variables (`ANTHROPIC_API_KEY`, `OPENAI_API_KEY`, `GEMINI_API_KEY`, etc.) before launching `puffypi`.
+- Click the **Puffy** logo in the top-left header to launch the 3D spinning Puffy animation (press any key or click again to dismiss).
+- Configuration, sessions, extensions, and themes live in `~/.pi/` (identical to upstream Pi so existing extensions, skills, and themes work without changes).
 
-See the [documentation](https://pi.dev/docs/latest) for full setup and usage instructions, or [visit pi.dev](https://pi.dev) for demos.
+Non-interactive / scripted mode:
 
-## Run with Nix
-
-```bash
-nix run github:earendil-works/pi/stable
+```sh
+puffypi -p "Summarize the git diff in this repository"
+puffypi --mode json -p "List all TODO comments"
 ```
 
-`stable` points at the latest release. Install it with `nix profile add github:earendil-works/pi/stable` and update with `nix profile upgrade pi`. Use a release tag such as `github:earendil-works/pi/v1.0.0` to pin a version, or `github:earendil-works/pi` for unreleased changes on `main`. Nix builds Pi from source.
+---
 
-Supports ARM64 and x86-64 on Linux and macOS. Use `nix build .` or `nix run .` to build or run your checkout.
+## Clipboard and Terminal Notes on OpenBSD
 
-Nix builds are offline, so the bundled model data comes from a pi.dev model catalog revision pinned in `nix/model-catalog.json`. At runtime, Pi still overlays newer catalog data from pi.dev as usual. The Nix workflow replaces the pin on `main` when it no longer matches the checkout, for example after a provider is added or gains a new model type. To refresh it by hand:
+- **X11 desktop sessions (`DISPLAY` set):** install `xclip` (`doas pkg_add xclip`) for both text copy/paste and image paste, or `xsel` for text copy/paste.
+- **Headless / SSH / console sessions (`DISPLAY` unset):** copy automatically falls back to terminal **OSC 52** escape sequences so copied text reaches your local terminal's clipboard.
+- **Inside `tmux`:** enable OSC 52 passthrough in `~/.tmux.conf` if you want clipboard copies over SSH to reach your local desktop:
+  ```tmux
+  set -s set-clipboard on
+  ```
+- **Force OSC 52 over multiplexers:** set `PI_CLIPBOARD_OSC52=1` in your environment.
+- **Shell tool (`/bin/sh` vs `bash`):** if GNU `bash` is installed (`doas pkg_add bash`), PuffyPi finds `/usr/local/bin/bash` on `PATH`. If not installed, it falls back cleanly to `/bin/sh`. You can also set an explicit `shellPath` (such as `/bin/ksh`) in `~/.pi/agent/settings.json`.
 
-```bash
-npm run update:model-catalog-pin
+---
+
+## Running Tests and Checks
+
+- **Lint, type-check, and repository invariants:**
+  ```sh
+  NODE_OPTIONS="--import $PWD/ts-loader.mjs" npm run check
+  ```
+  `scripts/biome-check.mjs` automatically falls back to `@biomejs/wasm-nodejs` on OpenBSD, and `typescript` 7 ships a native OpenBSD compiler binary.
+- **Pure Node tests (`packages/tui` and `scripts`):**
+  ```sh
+  node --test scripts/preview-packages.test.mjs
+  (cd packages/tui && NODE_OPTIONS="--import $PWD/../../ts-loader.mjs" node --test test/*.test.ts)
+  ```
+- **Vitest suites (`packages/coding-agent`, `packages/durable`, `packages/chord`):**
+  Vitest 4.1 depends on `vite` / `@rolldown/binding`, which currently does not publish a prebuilt OpenBSD native binary in npm. Building and running PuffyPi itself does not depend on `rolldown` (it uses `tsc` and `esbuild`, both of which have native OpenBSD binaries).
+
+---
+
+## Tracking Upstream pi.dev
+
+To pull newer upstream releases from `earendil-works/pi` while keeping the OpenBSD patches and Puffy branding:
+
+```sh
+git remote add upstream https://github.com/earendil-works/pi.git
+git fetch upstream
+git rebase upstream/main
+./install-openbsd.sh
 ```
 
-## Packages
+---
 
-This monorepo contains the Pi CLI and its supporting libraries.
+## Troubleshooting
 
-| Package | Description |
-|---------|-------------|
-| **[@earendil-works/chord](packages/chord)** | Object runtime for apps across processes: contracts, documents, a store, links, plugins with hot reload, HTTP, workers, web and terminal clients |
-| **[@earendil-works/pi-telemetry](packages/telemetry)** | Vendor-neutral telemetry contracts, reference adapter, conformance tests, and typed schemas |
-| **[@earendil-works/pi-ai](packages/ai)** | Unified multi-provider LLM API (OpenAI, Anthropic, Google, etc.) |
-| **[@earendil-works/pi-durable](packages/durable)** | Durable conversation, task, and document runtime |
-| **[@earendil-works/pi-agent-core](packages/agent)** | Agent runtime with tool calling and state management |
-| **[@earendil-works/pi-coding-agent](packages/coding-agent)** | Interactive coding agent CLI |
-| **[@earendil-works/pi-tui](packages/tui)** | Terminal UI library with differential rendering |
+- **`EMFILE: too many open files` during `npm ci` or `npm run build`:**
+  Raise `openfiles-cur` to at least `2048` in `/etc/login.conf` (and run `doas cap_mkdb /etc/login.conf`), or run `ulimit -n 2048` before building.
+- **Out-of-memory / `FATAL ERROR: Reached heap limit` during build:**
+  Increase `datasize-cur` in `/etc/login.conf` (at least `2048M`) for your login class.
+- **`ripgrep not found` or `fd not found` warning at startup:**
+  Install them from OpenBSD packages: `doas pkg_add ripgrep fd`.
+- **`Clipboard unavailable: install xclip or xsel`:**
+  Install `xclip` (`doas pkg_add xclip`) or verify `$DISPLAY` points to your active X11 server.
+- **`ERR_UNKNOWN_FILE_EXTENSION` for `.ts` during manual build:**
+  Your `node` binary was built `--without-amaro`. Run `npm run build` via `./install-openbsd.sh` or set `NODE_OPTIONS="--import $PWD/ts-loader.mjs"`.
 
-For Slack/chat automation and workflows see [earendil-works/pi-chat](https://github.com/earendil-works/pi-chat).
-
-## Permissions & Containerization
-
-Pi does not include a built-in permission system for restricting filesystem, process, network, or credential access. By default, it runs with the permissions of the user and process that launched it.
-
-If you need stronger boundaries, containerize or sandbox Pi. See [packages/coding-agent/docs/containerization.md](packages/coding-agent/docs/containerization.md) for three patterns:
-
-- **Gondolin extension**: keep `pi` and provider auth on the host while routing built-in tools and `!` commands into a local Linux micro-VM.
-- **Plain Docker**: run the whole `pi` process in a local container for simple isolation.
-- **OpenShell**: run the whole `pi` process in a policy-controlled sandbox.
-
-## Contributing
-
-See [CONTRIBUTING.md](CONTRIBUTING.md) for contribution guidelines and [AGENTS.md](AGENTS.md) for project-specific rules (for both humans and agents).  Longer term plans for Pi can also be found in [RFCs](https://rfc.earendil.com/keyword/pi).
-
-## Development
-
-```bash
-npm install --ignore-scripts  # Install all dependencies without running lifecycle scripts
-npm run build         # Refresh model data, then build all packages
-npm run build:offline # Rebuild using existing model data without network access
-npm run check         # Lint, format, and type check
-./test.sh            # Run the package tests (see Running tests)
-./pi-test.sh         # Run pi from sources (can be run from any directory)
-```
-
-### Running tests
-
-```bash
-# All package tests (packages/*, not Pi Roam); needs rg and fd on PATH
-./test.sh
-
-# One part of them: coding-agent, durable, chord or other
-./test.sh scripts/test-suite.sh chord
-
-# One test file, from its package's folder
-cd packages/ai
-node ../../node_modules/vitest/dist/cli.js --run test/<file>.test.ts
-
-# One pi-tui test file (it uses node:test, not vitest)
-cd packages/tui
-node --test test/<file>.test.ts
-
-# Pi Roam's test files (Node 26); PI_ROAM_BROWSER_TESTS=1 also runs the full-page browser tests
-cd apps/roam
-npm test -- plugins/chrome/test/theme.test.ts
-```
-
-Use `./test.sh` rather than `npm test` at the root: it runs without your API keys and settings, while `npm test` also runs tests against real providers when it finds keys. Run `npm run build` first: the full Chord and Durable suites need it.
-
-Pi Roam's tests are described in [apps/roam/docs/testing.md](apps/roam/docs/testing.md). CI runs everything, Pi Roam's whole suite included, on every push to `main` and every release tag; pull requests run everything but that suite. `gh workflow run pi-roam-tests.yml --ref <branch>` runs it for a branch.
-
-### Using local packages outside the monorepo
-
-Build every public package into one coherent local artifact set:
-
-```bash
-npm run pack:packages -- --out .artifacts/pi-packages
-```
-
-This refreshes model data before building `pi-ai`. To avoid network access when
-model data is already hydrated, pass `--offline-model-data`.
-
-Then configure an external project to consume one package and resolve all of
-its Pi dependencies from the same artifact set. npm is the default:
-
-```bash
-node scripts/use-local-packages.mjs \
-  --manifest .artifacts/pi-packages/manifest.json \
-  --consumer ../my-project \
-  --package @earendil-works/pi-durable \
-  --package @earendil-works/pi-agent-core
-cd ../my-project
-npm install --ignore-scripts
-```
-
-For a pnpm project, point `--consumer` at the workspace root:
-
-```bash
-node scripts/use-local-packages.mjs \
-  --manifest .artifacts/pi-packages/manifest.json \
-  --consumer ../my-project \
-  --package @earendil-works/pi-agent-core \
-  --package-manager pnpm
-cd ../my-project
-pnpm install --ignore-scripts
-```
-
-Repeat `--package` for each direct dependency. The command updates the
-consumer's `package.json` with content-addressed local `file:` references. It
-writes transitive overrides to `package.json` for npm or `pnpm-workspace.yaml`
-for pnpm. Keep the artifact directory available while installing or updating
-the consumer. Re-run both commands after changing Pi source.
-
-## Building standalone binaries from release source
-
-GitHub releases include a versioned source archive covered by the release's `SHA256SUMS` file. Extract it and run the same build script used for the official standalone binaries:
-
-```bash
-VERSION="<release-version>"
-tar -xzf "pi-${VERSION}-source.tar.gz"
-cd "pi-${VERSION}"
-./scripts/build-binaries.sh --offline-model-data --platform linux-x64 --out "$PWD/out"
-```
-
-The archive includes release model data and native prebuilds. `--offline-model-data` uses that model data without refreshing provider catalogs. The script installs dependencies and builds the executable with its runtime assets; pass `--skip-install` if dependencies are already provided.
-
-## Supply-chain hardening
-
-We treat npm dependency changes as reviewed code changes.
-
-- Direct external dependencies are pinned to exact versions. Internal workspace packages remain version-ranged.
-- `.npmrc` sets `save-exact=true` and `min-release-age=2` to avoid same-day dependency releases during npm resolution.
-- `package-lock.json` is the dependency ground truth. Pre-commit blocks accidental lockfile commits unless `PI_ALLOW_LOCKFILE_CHANGE=1` is set.
-- `npm run check` verifies pinned direct deps, native TypeScript import compatibility, and the generated coding-agent install lock.
-- The pi.dev installer installs from `packages/coding-agent/install-lock/`, generated from the root lockfile, to pin transitive deps. The npm package does not pin transitive deps.
-- Local release smoke tests and npm publication use the same tarball packer; npm publishes the validated tarballs rather than repacking workspace directories.
-- Local release installs, documented npm installs, and `pi update --self` use `--ignore-scripts` where supported.
-- CI installs with `npm ci --ignore-scripts`, and a scheduled GitHub workflow runs `npm audit --omit=dev` plus `npm audit signatures --omit=dev`.
-- Install lock generation has an explicit allowlist for dependency lifecycle scripts; new lifecycle-script deps fail checks until reviewed.
-
-## Share your OSS coding agent sessions
-
-If you use Pi or other coding agents for open source work, please share your sessions.
-
-Public OSS session data helps improve coding agents with real-world tasks, tool use, failures, and fixes instead of toy benchmarks.
-
-For the full explanation, see [this post on X](https://x.com/badlogicgames/status/2037811643774652911).
-
-To publish sessions, use [`badlogic/pi-share-hf`](https://github.com/badlogic/pi-share-hf). Read its README.md for setup instructions. All you need is a Hugging Face account, the Hugging Face CLI, and `pi-share-hf`.
-
-You can also watch [this video](https://x.com/badlogicgames/status/2041151967695634619), where I show how I publish my `pi-mono` sessions.
-
-I regularly publish my own `pi-mono` work sessions here:
-
-- [badlogicgames/pi-mono on Hugging Face](https://huggingface.co/datasets/badlogicgames/pi-mono)
+---
 
 ## License
 
-MIT
+### PuffyPi OpenBSD Fork Additions and Modifications (ISC License)
 
-### Forks and the Google AI Ultra plan sign-in
+```text
+Copyright 2026 Pau Amaro Seoane
 
-pi's Google AI Ultra plan sign-in uses a Google OAuth client that Google approved for pi only (`PI_GOOGLE_AI_ULTRA_CLIENT` in [`packages/coding-agent/src/core/client-identity.ts`](packages/coding-agent/src/core/client-identity.ts)). Forks and other apps built on pi's packages must register their own Google OAuth client and replace pi's. `@earendil-works/pi-ai` ships no client; see "OAuth Providers" in [`packages/ai/README.md`](packages/ai/README.md#oauth-providers).
+Permission to use, copy, modify, and/or distribute this software for any
+purpose with or without fee is hereby granted, provided that the above
+copyright notice and this permission notice appear in all copies.
 
-<p align="center">
-  <a href="https://pi.dev">pi.dev</a> domain graciously donated by
-  <br /><br />
-  <a href="https://exe.dev"><img src="packages/coding-agent/docs/images/exy.png" alt="Exy mascot" width="48" /><br />exe.dev</a>
-</p>
+THE SOFTWARE IS PROVIDED "AS IS" AND THE AUTHOR DISCLAIMS ALL WARRANTIES WITH
+REGARD TO THIS SOFTWARE INCLUDING ALL IMPLIED WARRANTIES OF MERCHANTABILITY AND
+FITNESS. IN NO EVENT SHALL THE AUTHOR BE LIABLE FOR ANY SPECIAL, DIRECT,
+INDIRECT, OR CONSEQUENTIAL DAMAGES OR ANY DAMAGES WHATSOEVER RESULTING FROM
+LOSS OF USE, DATA OR PROFITS, WHETHER IN AN ACTION OF CONTRACT, NEGLIGENCE OR
+OTHER TORTIOUS ACTION, ARISING OUT OF OR IN CONNECTION WITH THE USE OR
+PERFORMANCE OF THIS SOFTWARE.
+```
+
+### Upstream Pi Codebase (MIT License)
+
+PuffyPi is a fork of [earendil-works/pi](https://github.com/earendil-works/pi), which is licensed under the MIT License (`Copyright (c) 2026 Earendil Inc.`). See [LICENSE](LICENSE) for the full text of both licenses.

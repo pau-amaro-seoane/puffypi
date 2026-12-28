@@ -59,6 +59,9 @@ const OVERFLOW: FileChange = { kind: "overflow" };
 const HASH_MAX_BYTES = 256 * 1024;
 const HASH_RECENT_MS = 5000;
 
+/** BSD platforms whose kqueue directory watches miss in-place writes to existing files and keep one fd per directory. */
+const BSD_PLATFORMS = new Set<NodeJS.Platform>(["freebsd", "netbsd", "openbsd"]);
+
 /** Linux `statfs` magic numbers of file systems that accept watches but do not report changes made elsewhere. */
 const UNRELIABLE_FILE_SYSTEMS = new Set([
 	0x6969, // NFS
@@ -180,10 +183,14 @@ export class NodeFileWatcher implements FileWatcher {
 			names: new Set(target.exclude?.names ?? []),
 		}));
 		// Windows refuses to rename a directory while another directory below it is open, and a native watcher keeps
-		// every watched directory open: watching would break renames of their parents, so Windows polls.
+		// every watched directory open: watching would break renames of their parents, so Windows polls. BSD kqueue
+		// directory watches do not emit events for in-place writes to existing files inside a watched directory (and
+		// OpenBSD has a low default open-file limit), so BSDs also default to polling.
 		const mode =
 			options.mode ??
-			(process.platform === "win32" || (await anyUnreliable(resolved.map((target) => target.path)))
+			(process.platform === "win32" ||
+			BSD_PLATFORMS.has(process.platform) ||
+			(await anyUnreliable(resolved.map((target) => target.path)))
 				? "polling"
 				: "native");
 		const watcher = new NodeFileWatcher(resolved, onChange, mode, options);
@@ -414,7 +421,7 @@ export class NodeFileWatcher implements FileWatcher {
 	#reconcileWatchers({ snapshot, linkedFiles }: Scan): boolean {
 		const wanted = new Map<string, boolean>();
 		for (const path of linkedFiles) wanted.set(path, false);
-		const perDirectory = process.platform === "linux" || process.platform === "android";
+		const perDirectory = process.platform !== "darwin" && process.platform !== "win32";
 		for (const target of this.#targets) {
 			for (const ancestor of ancestorsOf(target.path)) {
 				if (snapshot.get(ancestor)?.kind === "directory" && !wanted.has(ancestor)) wanted.set(ancestor, false);

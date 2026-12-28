@@ -225,13 +225,24 @@ function createModel(
 const CORAL: Rgb = [228, 138, 122];
 const BLUE: Rgb = [79, 142, 179];
 const YELLOW: Rgb = [234, 182, 93];
-const PI_LOGO_PIXELS = ["ccc.", "b.c.", "bb.y", "b..y"];
-const PI_LOGO_COLORS: Record<string, Rgb> = { c: CORAL, b: BLUE, y: YELLOW };
+const PUFFY_GOLD: Rgb = [245, 200, 66];
+const PUFFY_SPIKE: Rgb = [224, 140, 48];
+const PUFFY_EYE: Rgb = [245, 248, 250];
+const PUFFY_PUPIL: Rgb = [28, 42, 68];
+const PUFFY_FIN: Rgb = [102, 178, 214];
+const PUFFY_LOGO_PIXELS = ["..sys.", "fyyeps", "fyyyyy", "..sys."];
+const PUFFY_LOGO_COLORS: Record<string, Rgb> = {
+	y: PUFFY_GOLD,
+	s: PUFFY_SPIKE,
+	e: PUFFY_EYE,
+	p: PUFFY_PUPIL,
+	f: PUFFY_FIN,
+};
 
 function piLogoModel(origin: { column: number; row: number }): Model {
-	return createModel(4, 4, (column, row) => PI_LOGO_COLORS[PI_LOGO_PIXELS[row]![column]!], {
-		cameraDistance: 10,
-		widthShare: 0.35,
+	return createModel(6, 4, (column, row) => PUFFY_LOGO_COLORS[PUFFY_LOGO_PIXELS[row]![column]!], {
+		cameraDistance: 12,
+		widthShare: 0.42,
 		puzzleMoves: (random) => (random < 0.4 ? 2 : 1),
 		origin,
 	});

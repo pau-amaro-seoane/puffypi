@@ -210,7 +210,7 @@ export async function readClipboardImage(options?: {
 
 	let image: ClipboardImage | null | undefined;
 
-	if (platform === "linux") {
+	if (platform === "linux" || platform === "openbsd" || platform === "freebsd" || platform === "netbsd") {
 		const wsl = isWSL(platform, env);
 		if (isWaylandSession(env) || wsl) {
 			image = await readClipboardImageViaWlPaste();

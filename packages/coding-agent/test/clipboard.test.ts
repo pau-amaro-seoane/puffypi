@@ -128,6 +128,16 @@ describe("readClipboardText", () => {
 		await expect(readClipboardText()).resolves.toBe("X11 text");
 		expect(mocks.getNativeClipboard).not.toHaveBeenCalled();
 	});
+	test("OpenBSD reads clipboard text via X11 tools", async () => {
+		mocks.platform.mockReturnValue("openbsd");
+		vi.stubEnv("DISPLAY", ":0");
+		mocks.command.mockImplementation(async (name) => (name === "xclip" ? Buffer.from("bsd text") : undefined));
+		await expect(readClipboardText()).resolves.toBe("bsd text");
+		expect(mocks.command).toHaveBeenCalledExactlyOnceWith("xclip", ["-selection", "clipboard", "-out"], {
+			timeoutMs: 5000,
+		});
+		expect(mocks.getNativeClipboard).not.toHaveBeenCalled();
+	});
 });
 
 describe("copyToClipboard", () => {
@@ -232,6 +242,32 @@ describe("copyToClipboard", () => {
 		await copyToClipboard("hello");
 		expect(mocks.command).not.toHaveBeenCalled();
 		expect(osc52Writes).toHaveLength(1);
+	});
+	test("OpenBSD copies via X11 tools and falls back to OSC 52 when display-less", async () => {
+		mocks.platform.mockReturnValue("openbsd");
+		vi.stubEnv("DISPLAY", ":0");
+		await copyToClipboard("hello");
+		expect(mocks.getNativeClipboard).not.toHaveBeenCalled();
+		expect(mocks.command).toHaveBeenCalledExactlyOnceWith("xclip", ["-selection", "clipboard"], {
+			input: "hello",
+			timeoutMs: 5000,
+		});
+		expect(osc52Writes).toHaveLength(0);
+
+		mocks.command.mockReset();
+		vi.stubEnv("DISPLAY", "");
+		await copyToClipboard("headless");
+		expect(mocks.command).not.toHaveBeenCalled();
+		expect(osc52Writes).toHaveLength(1);
+	});
+	test("OpenBSD reports X11 clipboard tool hints when xclip and xsel fail", async () => {
+		mocks.platform.mockReturnValue("openbsd");
+		vi.stubEnv("DISPLAY", ":0");
+		mocks.command.mockResolvedValue(undefined);
+		await expect(copyToClipboard("hello")).rejects.toThrow(
+			"Clipboard unavailable: install `xclip` or `xsel`, or check X11 access",
+		);
+		expect(mocks.command.mock.calls.map(([name]) => name)).toEqual(["xclip", "xsel"]);
 	});
 	test("WSL without a display writes the Windows clipboard through PowerShell", async () => {
 		// Regression test for #9688: WSL with WSLg disabled.

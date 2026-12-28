@@ -163,6 +163,19 @@ describe("readClipboardImage", () => {
 		},
 	);
 
+	test("OpenBSD reads clipboard images via xclip", async () => {
+		mocks.command.mockImplementation(async (command, args) => {
+			expect(command).toBe("xclip");
+			return commandResult(args.includes("TARGETS") ? Buffer.from("image/png\n") : png);
+		});
+		expect(await readClipboardImage({ platform: "openbsd", env: { DISPLAY: ":0" } })).toEqual({
+			bytes: png,
+			mimeType: "image/png",
+		});
+		expect(mocks.command).toHaveBeenCalledTimes(2);
+		expect(mocks.getNativeClipboard).not.toHaveBeenCalled();
+	});
+
 	test("Termux does not read image clipboards", async () => {
 		expect(await readClipboardImage({ platform: "linux", env: { TERMUX_VERSION: "0.119" } })).toBeNull();
 		expect(mocks.getNativeClipboard).not.toHaveBeenCalled();

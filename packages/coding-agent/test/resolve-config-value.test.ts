@@ -1,6 +1,6 @@
 import { existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
-import { join } from "node:path";
+import { delimiter, join } from "node:path";
 import { afterEach, beforeEach, describe, expect, test, vi } from "vitest";
 import {
 	clearConfigValueCache,
@@ -102,11 +102,21 @@ describe("resolveConfigValue", () => {
 		expect(readFileSync(counterFile, "utf-8").trim()).toBe("2");
 	});
 
+	function findUnixBash(): string | undefined {
+		if (existsSync("/bin/bash")) return "/bin/bash";
+		for (const dir of (process.env.PATH ?? "").split(delimiter)) {
+			if (!dir) continue;
+			const candidate = join(dir, "bash");
+			if (existsSync(candidate)) return candidate;
+		}
+		return undefined;
+	}
+
 	test("uses stdin when the configured Windows shell requires it", () => {
 		if (process.platform === "win32") return;
 		const platformDescriptor = Object.getOwnPropertyDescriptor(process, "platform");
 		vi.spyOn(shellModule, "getShellConfig").mockReturnValue({
-			shell: "/bin/bash",
+			shell: findUnixBash() ?? "/bin/sh",
 			args: ["-s"],
 			commandTransport: "stdin",
 		});
@@ -120,7 +130,10 @@ describe("resolveConfigValue", () => {
 	});
 
 	// #12340: Git Bash cuts quoted arguments after about 8 KB and splits unquoted ones at newlines.
-	const hostBash = process.platform === "win32" ? `${process.env.ProgramFiles}\\Git\\bin\\bash.exe` : "/bin/bash";
+	const hostBash =
+		process.platform === "win32"
+			? `${process.env.ProgramFiles}\\Git\\bin\\bash.exe`
+			: (findUnixBash() ?? "/bin/bash");
 	test.skipIf(!existsSync(hostBash))("passes the command in an environment variable to Windows bash", () => {
 		const platformDescriptor = Object.getOwnPropertyDescriptor(process, "platform");
 		Object.defineProperty(process, "platform", { configurable: true, value: "win32" });

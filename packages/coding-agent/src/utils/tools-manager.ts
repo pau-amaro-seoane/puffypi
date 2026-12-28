@@ -325,6 +325,12 @@ const TERMUX_PACKAGES: Record<string, string> = {
 	rg: "ripgrep",
 };
 
+// OpenBSD package names for tools
+const OPENBSD_PACKAGES: Record<string, string> = {
+	fd: "fd",
+	rg: "ripgrep",
+};
+
 export interface ToolStatus {
 	type: "info" | "warning";
 	message: string;
@@ -358,6 +364,12 @@ export async function ensureTool(
 	if (platform() === "android") {
 		const pkgName = TERMUX_PACKAGES[tool] ?? tool;
 		onStatus?.({ type: "warning", message: `${config.name} not found. Install with: pkg install ${pkgName}` });
+		return undefined;
+	}
+
+	if (platform() === "openbsd") {
+		const pkgName = OPENBSD_PACKAGES[tool] ?? tool;
+		onStatus?.({ type: "warning", message: `${config.name} not found. Install with: pkg_add ${pkgName}` });
 		return undefined;
 	}
 
