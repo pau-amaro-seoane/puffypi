@@ -635,7 +635,7 @@ export function getShareViewerUrl(gistId: string): string {
  * reads both. Do not cache the result at module load (see above).
  */
 export function getAgentDir(): string {
-	const envDir = process.env[ENV_AGENT_DIR];
+	const envDir = process.env[ENV_AGENT_DIR] || process.env.PI_CODING_AGENT_DIR;
 	if (envDir) {
 		return expandTildePath(envDir);
 	}

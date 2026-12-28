@@ -1,8 +1,22 @@
+<p align="center">
+  <a href="https://astro-gr.org/puffypi">
+    <img alt="PuffyPi logo" src="assets/puffypi-logo.svg" width="144">
+  </a>
+</p>
+<p align="center">
+  <a href="https://astro-gr.org/puffypi"><img alt="Website" src="https://img.shields.io/badge/web-astro--gr.org%2Fpuffypi-E08C30?style=flat-square" /></a>
+  <a href="https://www.openbsd.org/"><img alt="OpenBSD-current" src="https://img.shields.io/badge/OpenBSD-current-F5C842?style=flat-square&logoColor=1C2A44" /></a>
+  <a href="https://github.com/earendil-works/pi"><img alt="Fork of pi.dev" src="https://img.shields.io/badge/fork%20of-pi.dev-66B2D6?style=flat-square" /></a>
+  <a href="LICENSE"><img alt="License: ISC / MIT" src="https://img.shields.io/badge/license-ISC%20%2F%20MIT-1C2A44?style=flat-square" /></a>
+</p>
+
 # PuffyPi
 
-**PuffyPi** is a fork of [pi.dev](https://pi.dev) ([earendil-works/pi](https://github.com/earendil-works/pi)) adapted to build, run, and behave cleanly on **OpenBSD-current**.
+**PuffyPi** is a fork of [pi.dev](https://pi.dev) ([earendil-works/pi](https://github.com/earendil-works/pi)) adapted to build, run, and behave cleanly on **OpenBSD-current**. The only new work in this fork is the OpenBSD-current portability adaptation, the POSIX `sh` installer, and the OpenBSD Puffy mascot branding; the entire underlying agent harness, TUI, and multi-provider runtime come from upstream [pi.dev](https://pi.dev) by Mario Zechner and Earendil Works.
 
-It keeps the full minimal, extensible coding agent CLI, terminal UI, unified multi-provider LLM API, and core TypeScript packages (`pi-coding-agent`, `pi-tui`, `pi-ai`, `pi-agent-core`, `pi-durable`, `chord`), fixes the Linux/GNU assumptions that break on OpenBSD, replaces the Pi header logo, 3D clickable easter egg, and installer animation with OpenBSD's blowfish mascot **Puffy**, and ships a pure POSIX `/bin/sh` installer (`install-openbsd.sh`) for OpenBSD-current.
+Project homepage: **[astro-gr.org/puffypi](https://astro-gr.org/puffypi)**
+
+It keeps the full minimal, extensible coding agent CLI, terminal UI, unified multi-provider LLM API, and core TypeScript packages (`pi-coding-agent`, `pi-tui`, `pi-ai`, `pi-agent-core`, `pi-durable`, `chord`), preserves `~/.pi` compatibility so existing Pi configs and extensions work immediately, fixes the Linux/GNU assumptions that break on OpenBSD, replaces the Pi header logo, 3D clickable easter egg, and installer animation with OpenBSD's blowfish mascot **Puffy**, and ships a pure POSIX `/bin/sh` installer (`install-openbsd.sh`) for OpenBSD-current.
 
 ---
 

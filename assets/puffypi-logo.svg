@@ -1,0 +1,12 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 800 800" role="img" aria-label="PuffyPi logo">
+  <!-- Ocean-blue tail fin -->
+  <path fill="#66B2D6" d="M80 240H160V320H240V480H160V560H80Z"/>
+  <!-- Warm amber blowfish spikes -->
+  <path fill="#E08C30" d="M320 160H400V240H320ZM480 160H560V240H480ZM240 240H320V320H240ZM560 240H640V320H560ZM640 320H720V400H640ZM240 480H320V560H240ZM560 480H640V560H560ZM320 560H400V640H320ZM480 560H560V640H480Z"/>
+  <!-- Golden puffed body -->
+  <path fill="#F5C842" d="M320 240H560V320H640V400H720V480H560V560H320V480H240V320H320Z"/>
+  <!-- Eye white and navy pupil -->
+  <rect x="400" y="320" width="80" height="80" fill="#F5F8FA"/>
+  <rect x="480" y="320" width="80" height="80" fill="#1C2A44"/>
+</svg>
